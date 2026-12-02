@@ -198,5 +198,13 @@
     "body": "Excluir uma conta avulsa ou toda a série recorrente, incluindo parcelas futuras e já registradas no histórico, somente após confirmação. Preservar o cancelamento de uma única parcela. Identificar exclusões definitivas nas demais telas e proteger cadastros padrão e vínculos em Configurações. Validar a persistência e a jornada com dados sintéticos.",
     "number": 81,
     "url": "https://github.com/XisTeh/PuzotoLife/issues/81"
+  },
+  {
+    "key": "keep-company-unit-price",
+    "type": "Correção",
+    "title": "Manter o valor unitário da empresa entre lançamentos consecutivos",
+    "body": "Reaplicar o valor padrão da empresa selecionada após incluir ou editar um item em Lançamentos. A edição manual vale para o item gravado. Validar gravações consecutivas com dados sintéticos em desktop e celular.",
+    "number": 84,
+    "url": "https://github.com/XisTeh/PuzotoLife/issues/84"
   }
 ]

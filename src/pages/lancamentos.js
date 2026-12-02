@@ -245,9 +245,8 @@ async function handleFormSubmit(e) {
 
     // Limpar form
     document.getElementById('form-quantidade').value = '1';
-    document.getElementById('form-valor').value = '3.00';
     document.getElementById('form-obs').value = '';
-    calcularTotalForm();
+    atualizarPrecoPadrao(document.getElementById('form-empresa').value);
     
   } catch (err) {
     if (!root.isConnected) return;
@@ -639,7 +638,7 @@ export function renderLancamentos() {
             </div>
             <div class="form-group">
               <label class="form-label">Valor Unitario (R$)</label>
-              <input type="number" class="form-control" id="form-valor" min="0.01" step="0.01" value="3.00" required>
+              <input type="number" class="form-control" id="form-valor" min="0.01" step="0.01" required>
             </div>
           </div>
 

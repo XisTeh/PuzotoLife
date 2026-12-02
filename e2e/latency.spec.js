@@ -5,6 +5,62 @@ async function navigate(page, id) {
   await expect(page.locator('#pageContent')).not.toHaveAttribute('aria-busy', 'true');
 }
 
+test('Lançamentos mantém o valor configurado da empresa entre gravações', async ({ page, request }, info) => {
+  const headers = { 'X-Puzoto-Request': '1' };
+  const nome = `Empresa teste de preço ${info.project.name}`;
+  const preferencia = 'ultima_empresa_selecionada';
+  const { data: empresaAnterior } = await (await request.get(`/api/configuracoes/${preferencia}`)).json();
+  const criada = await request.post('/api/empresas', {
+    headers, data: { nome, tipo: 'laudo', valor_padrao: 3, cor: '#206060' },
+  });
+  expect(criada.ok()).toBe(true);
+  const { empresa } = await criada.json();
+  const buscarItens = async () => {
+    const { data } = await (await request.get('/api/lote-trabalho')).json();
+    return data.filter((item) => item.empresa_id === empresa.id);
+  };
+
+  try {
+    await page.goto('/');
+    await navigate(page, 'configuracoes');
+    const cadastro = page.locator('#tbody-cfg-empresas tr').filter({ hasText: nome });
+    await cadastro.getByTitle('Editar', { exact: true }).click();
+    await page.locator('#modal-emp-valor').fill('4');
+    await page.locator('#modal-empresa').getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(cadastro).toContainText('R$ 4,00');
+
+    await navigate(page, 'lancamentos');
+    await page.locator('#form-empresa').selectOption({ label: nome });
+    const valor = page.locator('#form-valor');
+    const total = page.locator('#form-total-preview');
+    const botao = page.locator('#form-lancamento button[type="submit"]');
+    const tabela = page.locator('#tabela-lote-body');
+    for (const observacao of ['Primeiro lançamento de teste', 'Segundo lançamento de teste']) {
+      await expect(valor).toHaveValue('4');
+      await expect(total).toHaveText('R$ 4,00');
+      await page.locator('#form-obs').fill(observacao);
+      await botao.click();
+      await expect(tabela).toContainText(observacao);
+    }
+    expect((await buscarItens()).map((item) => item.valor_unitario)).toEqual([4, 4]);
+
+    const linha = tabela.locator('tr').filter({ hasText: 'Segundo lançamento de teste' });
+    await linha.getByTitle('Editar', { exact: true }).click();
+    await expect(valor).toHaveValue('4');
+    await valor.fill('5.50');
+    await botao.click();
+    await expect(linha).toContainText('R$ 5,50');
+    await expect(valor).toHaveValue('4');
+    await expect(total).toHaveText('R$ 4,00');
+    const editado = (await buscarItens()).find((item) => item.observacao === 'Segundo lançamento de teste');
+    expect({ valor: editado.valor_unitario, total: editado.total }).toEqual({ valor: 5.5, total: 5.5 });
+  } finally {
+    for (const item of await buscarItens()) await request.delete(`/api/lote-trabalho/${item.id}`, { headers });
+    await request.delete(`/api/empresas/${empresa.id}`, { headers });
+    await request.post('/api/configuracoes', { headers, data: { chave: preferencia, valor: empresaAnterior } });
+  }
+});
+
 for (const scenario of [
   { page: 'lancamentos', panel: '/api/lote-trabalho/painel', mutation: '/api/lote-trabalho', table: '#tabela-lote-body', field: '#form-obs' },
   { page: 'dr_ranon', panel: '/api/ranon/painel', mutation: '/api/ranon/pendentes', table: '#tabela-ranon-body', field: '#form-obs' },
