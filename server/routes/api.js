@@ -8,7 +8,7 @@ import { logApiError } from '../observability/logger.js';
 import { validateBackupFilenameParam, validateIdParam, validateTextParam } from '../security/requestValidation.js';
 
 // Serviços
-import { listarEmpresas, listarTodasEmpresas, obterEmpresaPorNome, obterEmpresaPorId, criarEmpresa, atualizarEmpresa, desativarEmpresa, ativarEmpresa } from '../services/empresas.js';
+import { listarEmpresas, listarTodasEmpresas, obterEmpresaPorNome, obterEmpresaPorId, criarEmpresa, atualizarEmpresa, desativarEmpresa, ativarEmpresa, excluirEmpresa } from '../services/empresas.js';
 import { obterConfiguracao, obterTodasConfiguracoes, salvarConfiguracao } from '../services/configuracoes.js';
 import {
   listarLoteTrabalhoPendente, adicionarItemLoteTrabalho,
@@ -38,7 +38,7 @@ import { gerarExcelRanon } from '../services/exportarExcelRanon.js';
 import { salvarPlanilhaRanon, listarHistoricoPlanihas } from '../services/salvarPlanilhaRanon.js';
 import { obterAnalyticsTrabalho } from '../services/analyticsTrabalho.js';
 import {
-  listarCategorias, criarCategoria, atualizarCategoria, desativarCategoria, ativarCategoria,
+  listarCategorias, criarCategoria, atualizarCategoria, desativarCategoria, ativarCategoria, excluirCategoria,
   listarGastos, criarGasto, atualizarGasto, removerGasto, calcularResumoGastos
 } from '../services/financas.js';
 import {
@@ -51,7 +51,7 @@ import {
 } from '../services/cartoes.js';
 import {
   listarContasPagar, criarContaPagar, marcarContaComoPaga as marcarPagaCP,
-  cancelarContaPagar, calcularResumoContasPagar, atualizarValorContaPagar
+  cancelarContaPagar, excluirContaPagar, calcularResumoContasPagar, atualizarValorContaPagar
 } from '../services/contasPagar.js';
 import {
   listarPessoasDividas, criarPessoaDivida, marcarPessoaDividaResolvida, atualizarDataEmprestimo,
@@ -86,7 +86,7 @@ import { executarLimpezaDadosTeste } from '../services/limpezaDados.js';
 import { obterPainelGastos, obterPainelContasPagar, obterPainelReceitas, obterPainelInvestimentos, obterPainelLancamentos, obterPainelRanon, executarComPainel } from '../services/pageData.js';
 import {
   listarPagadores, listarTodosPagadores, criarPagador, atualizarPagador, 
-  obterResumoPorPagador, ativarPagador, desativarPagador, obterRecebimentosPendentes, processarRecebimentoPagador
+  obterResumoPorPagador, ativarPagador, desativarPagador, excluirPagador, obterRecebimentosPendentes, processarRecebimentoPagador
 } from '../services/pagadores.js';
 
 const router = Router();
@@ -150,6 +150,7 @@ router.put('/empresas/:id', async (req, res) => {
 });
 router.post('/empresas/:id/desativar', asyncHandler(async (req) => { (await desativarEmpresa(Number(req.params.id))); return { success: true }; }));
 router.post('/empresas/:id/ativar', asyncHandler(async (req) => { (await ativarEmpresa(Number(req.params.id))); return { success: true }; }));
+router.delete('/empresas/:id', asyncHandler((req) => excluirEmpresa(Number(req.params.id))));
 
 // ═══════════════════════════════════════
 // CONFIGURAÇÕES
@@ -287,6 +288,7 @@ router.get('/financas/categorias', asyncHandler(async (req) => (await listarCate
 router.post('/financas/categorias', asyncHandler(async (req) => (await criarCategoria(req.body))));
 router.put('/financas/categorias/:id', asyncHandler(async (req) => (await atualizarCategoria(Number(req.params.id), req.body))));
 router.delete('/financas/categorias/:id', asyncHandler(async (req) => { (await desativarCategoria(Number(req.params.id))); return { success: true }; }));
+router.delete('/financas/categorias/:id/definitivamente', asyncHandler((req) => excluirCategoria(Number(req.params.id))));
 router.post('/financas/categorias/:id/desativar', asyncHandler(async (req) => { (await desativarCategoria(Number(req.params.id))); return { success: true }; }));
 router.post('/financas/categorias/:id/ativar', asyncHandler(async (req) => { (await ativarCategoria(Number(req.params.id))); return { success: true }; }));
 
@@ -333,6 +335,7 @@ router.get('/financas/contas-pagar-painel', asyncHandler(async (req) => obterPai
 router.post('/financas/contas-pagar', asyncHandler(async (req) => (await criarContaPagar(req.body))));
 router.post('/financas/contas-pagar/:id/pagar', asyncHandler((req) => marcarPagaCP(Number(req.params.id))));
 router.post('/financas/contas-pagar/:id/cancelar', asyncHandler(async (req) => (await cancelarContaPagar(Number(req.params.id)))));
+router.delete('/financas/contas-pagar/:id', asyncHandler((req) => excluirContaPagar(Number(req.params.id))));
 router.put('/financas/contas-pagar/:id/valor', asyncHandler(async (req) => (await atualizarValorContaPagar(Number(req.params.id), req.body.valor))));
 router.get('/financas/contas-pagar/resumo', asyncHandler(async (req) => (await calcularResumoContasPagar(req.query.mes))));
 
@@ -679,5 +682,6 @@ router.post('/pagadores', asyncHandler(async (req) => (await criarPagador(req.bo
 router.put('/pagadores/:id', asyncHandler(async (req) => (await atualizarPagador(parseInt(req.params.id), req.body))));
 router.post('/pagadores/:id/ativar', asyncHandler(async (req) => (await ativarPagador(parseInt(req.params.id)))));
 router.post('/pagadores/:id/desativar', asyncHandler(async (req) => (await desativarPagador(parseInt(req.params.id)))));
+router.delete('/pagadores/:id', asyncHandler((req) => excluirPagador(Number(req.params.id))));
 
 export default router;

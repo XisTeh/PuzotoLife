@@ -194,6 +194,126 @@ test('Contas a Pagar ignora resposta concluída depois da troca de página', asy
   await expect(page.locator('body')).not.toContainText('Cannot set properties of null');
   expect(errors).toEqual([]);
 });
+
+test('Contas a Pagar cancela uma parcela e exclui a série em todos os meses', async ({ page }, info) => {
+  const endpoint = '/api/financas/contas-pagar';
+  const headers = { 'X-Puzoto-Request': '1' };
+  const { data: categorias } = await (await page.request.get('/api/financas/categorias?tipo=gasto')).json();
+  const nome = `Recorrência sintética ${info.project.name}`;
+  const avulsa = `Conta avulsa ${info.project.name}`;
+  const conta = { vencimento: '2031-02-15', valor: 30, categoria_id: categorias[0].id };
+  expect((await page.request.post(endpoint, {
+    headers, data: { ...conta, nome, recorrente: true, frequencia: 'mensal', quantidade: 3 },
+  })).ok()).toBe(true);
+  expect((await page.request.post(endpoint, { headers, data: { ...conta, nome: avulsa } })).ok()).toBe(true);
+
+  await page.goto('/');
+  await page.evaluate(() => window.navigateTo('contas_pagar'));
+  await expect(page.locator('#cp-filtro-categoria option').first()).toHaveText('Todas as Categorias');
+  const filtrar = async (mes) => {
+    await page.locator('#cp-filtro-mes').fill(mes);
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+  };
+  const tabela = page.locator('#tbody-contas-pagar');
+  const parcela = (numero) => tabela.getByRole('row').filter({ hasText: `${nome} (${numero}/3)` });
+  await filtrar('2031-02');
+  const excluir = parcela(1).getByRole('button', { name: 'Excluir definitivamente' });
+  await expect(excluir).toBeVisible();
+  if (info.project.name === 'mobile') {
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const alvo = await excluir.boundingBox();
+      expect(alvo.width).toBeGreaterThanOrEqual(44);
+      expect(alvo.height).toBeGreaterThanOrEqual(44);
+      expect(alvo.x + alvo.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await excluir.click();
+  await expect(parcela(1)).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await parcela(1).getByRole('button', { name: 'Cancelar esta parcela' }).click();
+  await expect(parcela(1)).toContainText('cancelado');
+  await filtrar('2031-03');
+  await expect(parcela(2)).toBeVisible();
+  await page.locator('#cp-filtro-status').selectOption('cancelado');
+  await filtrar('2031-02');
+  await expect(parcela(1)).toContainText('cancelado');
+
+  let confirmacao;
+  page.once('dialog', async (dialog) => {
+    confirmacao = dialog.message();
+    await dialog.accept();
+  });
+  await excluir.click();
+  expect(confirmacao).toContain('incluindo as futuras, as pagas e as canceladas');
+  await expect(parcela(1)).toHaveCount(0);
+  await page.locator('#cp-filtro-status').selectOption('todos');
+  await filtrar('2031-02');
+  await expect(tabela.getByText(avulsa, { exact: true })).toBeVisible();
+  for (const [mes, numero] of [['2031-03', 2], ['2031-04', 3]]) {
+    const painel = page.waitForResponse((response) => response.url().includes(`/contas-pagar-painel?mes=${mes}`));
+    await filtrar(mes);
+    expect((await painel).ok()).toBe(true);
+    await expect(parcela(numero)).toHaveCount(0);
+  }
+});
+
+test('Configurações exclui uma categoria personalizada sem vínculos', async ({ page }, info) => {
+  const nome = `Categoria removível ${info.project.name}`;
+  const endpoint = '/api/financas/categorias';
+  const criada = await page.request.post(endpoint, {
+    headers: { 'X-Puzoto-Request': '1' },
+    data: { nome, tipo: 'gasto', cor: '#206060', icone: 'tag' },
+  });
+  expect(criada.ok()).toBe(true);
+  await page.goto('/');
+  await page.evaluate(() => window.navigateTo('configuracoes'));
+  const linha = page.locator('#tbody-cfg-categorias').getByRole('row').filter({ hasText: nome });
+  await expect(linha).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await linha.getByRole('button', { name: 'Excluir definitivamente' }).click();
+  await expect(linha).toHaveCount(0);
+  const { data: categorias } = await (await page.request.get(`${endpoint}?todas=true`)).json();
+  expect(categorias.some((categoria) => categoria.nome === nome)).toBe(false);
+});
+
+test('Cartões confirma a exclusão definitiva sem desativar ao desistir', async ({ page }, info) => {
+  const endpoint = '/api/financas/cartoes';
+  const headers = { 'X-Puzoto-Request': '1' };
+  const { data: categorias } = await (await page.request.get('/api/financas/categorias?tipo=gasto')).json();
+  const nome = `Cartão sintético ${info.project.name}`;
+  const criado = await page.request.post(endpoint, { headers, data: { nome, dia_fechamento: 20, dia_vencimento: 10 } });
+  expect(criado.ok()).toBe(true);
+  const { data: cartao } = await criado.json();
+  const compras = `${endpoint}/compras`;
+  expect((await page.request.post(compras, { headers, data: {
+    cartao_id: cartao.id, descricao: 'Compra sintética', valor_total: 75, categoria_id: categorias[0].id,
+    quantidade_parcelas: 3, data_compra: '2031-02-15',
+  } })).ok()).toBe(true);
+
+  await page.goto('/');
+  await page.evaluate(() => window.navigateTo('cartoes'));
+  const card = page.locator('#lista-cartoes-container .metric-card').filter({ hasText: nome });
+  const excluir = card.getByRole('button', { name: 'Excluir definitivamente' });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await excluir.click();
+  await expect(card.getByRole('button', { name: 'Desativar', exact: true })).toBeVisible();
+
+  let confirmacao;
+  page.once('dialog', async (dialog) => {
+    confirmacao = dialog.message();
+    await dialog.accept();
+  });
+  await excluir.click();
+  expect(confirmacao).toContain('Todas as compras, parcelas e faturas');
+  await expect(card).toHaveCount(0);
+  const { data: restantes } = await (await page.request.get(`${compras}?cartao_id=${cartao.id}`)).json();
+  expect(restantes).toEqual([]);
+});
+
 test('login apresenta erro, controla senha e não revela o aplicativo', async ({ page }) => {
   await page.route('**/api/auth/session', (route) => route.fulfill({ json: { ok: true, mode: 'supabase', authenticated: false } }));
   await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401, json: { ok: false, error: 'Não foi possível entrar com esses dados.' } }));

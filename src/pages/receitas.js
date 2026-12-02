@@ -292,7 +292,7 @@ function renderTabela() {
             ${r.status === 'previsto' ? `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.receberRec(${r.id})" title="Marcar como Recebida"><i data-lucide="check"></i></button>` : ''}
             <button class="btn-icon" style="color: var(--color-purple);" onclick="window.editarRec(${r.id})" title="Editar"><i data-lucide="edit-2"></i></button>
             ${r.status !== 'cancelado' ? `<button class="btn-icon" style="color: var(--color-orange);" onclick="window.cancelarRec(${r.id})" title="Cancelar Receita"><i data-lucide="x"></i></button>` : ''}
-            ${!r.vinculado_trabalho ? `<button class="btn-icon" style="color: var(--color-red);" onclick="window.excluirRec(${r.id})" title="Excluir"><i data-lucide="trash-2"></i></button>` : ''}
+            ${!r.vinculado_trabalho ? `<button class="btn-icon danger" style="color: var(--color-red);" onclick="window.excluirRec(${r.id})" title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2"></i></button>` : ''}
           </div>
         </td>
       </tr>
@@ -423,7 +423,7 @@ window.cancelarRec = async function(id) {
 };
 
 window.excluirRec = async function(id) {
-  if (!confirm('ATENÇÃO: Deseja realmente EXCLUIR fisicamente esta receita do banco de dados?')) return;
+  if (!confirm('Excluir definitivamente esta receita? Esta ação não pode ser desfeita.')) return;
   try {
     await fetchAPI(`/financas/receitas/${id}`, { method: 'DELETE' });
     showToast('Receita excluída!');

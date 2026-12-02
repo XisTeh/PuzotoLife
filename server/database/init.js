@@ -432,7 +432,7 @@ export function initializeInvestimentosSchema(db = getDatabase()) {
   return { success: true };
 }
 
-const EMPRESAS_INICIAIS = [
+export const EMPRESAS_INICIAIS = [
   { nome: 'Diagnóstico', tipo: 'clinica', valor_padrao: 0, cor: '#14b8a6', icone: 'scan-line' },
   { nome: 'Perfecta',    tipo: 'clinica', valor_padrao: 0, cor: '#3b82f6', icone: 'heart-pulse' },
   { nome: 'E-Mail',      tipo: 'remoto',  valor_padrao: 0, cor: '#8b5cf6', icone: 'mail' },
@@ -446,7 +446,7 @@ const CONFIGURACOES_INICIAIS = [
   { chave: 'ultima_empresa_selecionada',    valor: 'Diagnóstico' }
 ];
 
-const CATEGORIAS_INICIAIS = [
+export const CATEGORIAS_INICIAIS = [
   { nome: 'Alimentação', tipo: 'gasto', cor: '#ef4444', icone: 'pizza' },
   { nome: 'Mercado',     tipo: 'gasto', cor: '#f97316', icone: 'shopping-cart' },
   { nome: 'Transporte',  tipo: 'gasto', cor: '#eab308', icone: 'car' },
@@ -465,6 +465,30 @@ const CATEGORIAS_INICIAIS = [
   { nome: 'Salário',     tipo: 'receita', cor: '#2563eb', icone: 'wallet' },
   { nome: 'Presente',    tipo: 'receita', cor: '#ec4899', icone: 'gift' },
   { nome: 'Devolução',   tipo: 'receita', cor: '#6366f1', icone: 'corner-down-left' }
+];
+
+export const PAGADORES_INICIAIS = [
+  {
+    nome: 'Dr. Alexandre',
+    tipo_pessoa: 'PF',
+    tipo_recebimento: 'PF sem nota',
+    conta_destino: 'Conta PF',
+    observacao: 'Pagador responsável pelos recebimentos de Diagnóstico, Perfecta e E-Mail. Recebimento atual em Conta PF.'
+  },
+  {
+    nome: 'Dr. Ranon / RX',
+    tipo_pessoa: 'PJ',
+    tipo_recebimento: 'PJ com nota',
+    conta_destino: 'Conta PJ Puzoto',
+    observacao: 'Recebimento ideal em Conta PJ Puzoto.'
+  },
+  {
+    nome: 'Padrão',
+    tipo_pessoa: 'Outro',
+    tipo_recebimento: 'A definir',
+    conta_destino: 'A definir',
+    observacao: 'Pagador separado. Ajustar regra de recebimento conforme combinado.'
+  }
 ];
 
 // ═══════════════════════════════════════
@@ -544,30 +568,6 @@ export function initializeDatabase() {
   // ═══════════════════════════════════════
   // SEED — Pagadores Iniciais
   // ═══════════════════════════════════════
-  const PAGADORES_INICIAIS = [
-    { 
-      nome: 'Dr. Alexandre', 
-      tipo_pessoa: 'PF', 
-      tipo_recebimento: 'PF sem nota', 
-      conta_destino: 'Conta PF', 
-      observacao: 'Pagador responsável pelos recebimentos de Diagnóstico, Perfecta e E-Mail. Recebimento atual em Conta PF.'
-    },
-    { 
-      nome: 'Dr. Ranon / RX', 
-      tipo_pessoa: 'PJ', 
-      tipo_recebimento: 'PJ com nota', 
-      conta_destino: 'Conta PJ Puzoto', 
-      observacao: 'Recebimento ideal em Conta PJ Puzoto.'
-    },
-    { 
-      nome: 'Padrão', 
-      tipo_pessoa: 'Outro', 
-      tipo_recebimento: 'A definir', 
-      conta_destino: 'A definir', 
-      observacao: 'Pagador separado. Ajustar regra de recebimento conforme combinado.'
-    }
-  ];
-
   const insertPagador = db.prepare(`
     INSERT INTO pagadores (nome, tipo_pessoa, tipo_recebimento, conta_destino, observacao)
     VALUES (@nome, @tipo_pessoa, @tipo_recebimento, @conta_destino, @observacao)

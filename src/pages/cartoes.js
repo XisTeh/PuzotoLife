@@ -13,6 +13,7 @@ let faturasResumo = null;
 let parcelasRecentes = [];
 let categorias = [];
 let comprasParceladas = [];
+const cartoesEmExclusao = new Set();
 
 // Filtros
 let filtroCartaoFatura = '';
@@ -159,7 +160,7 @@ function renderListaCartoes() {
           <button class="btn-icon" style="padding: 6px; font-size: 0.8rem;" onclick="window.abrirModalListaFaturasCartao(${c.id})" title="Ver Faturas"><i data-lucide="file-text" style="width: 14px; height: 14px;"></i></button>
           <button class="btn-icon" style="padding: 6px; font-size: 0.8rem;" onclick="window.editarCartao(${c.id})" title="Editar"><i data-lucide="edit-2" style="width: 14px; height: 14px;"></i></button>
           ${btnAtivar}
-          <button class="btn-icon" style="padding: 6px; font-size: 0.8rem; color: var(--color-rose);" onclick="window.excluirCartao(${c.id})" title="Excluir"><i data-lucide="trash-2" style="width: 14px; height: 14px;"></i></button>
+          <button class="btn-icon danger" style="padding: 6px; font-size: 0.8rem; color: var(--color-rose);" data-excluir-cartao="${c.id}" ${cartoesEmExclusao.has(c.id) ? 'disabled' : ''} onclick="window.excluirCartao(${c.id})" title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2" style="width: 14px; height: 14px;"></i></button>
         </div>
       </div>
     `;
@@ -331,7 +332,7 @@ function renderComprasParceladas() {
       <td><div style="display:flex;gap:6px;">
         <button class="btn-icon" onclick="window.abrirModalVerParcelasCompra(${c.id})" title="Ver Parcelas"><i data-lucide="list" style="width:14px;height:14px;"></i></button>
         <button class="btn-icon" onclick="window.editarCompraParcelada(${c.id})" title="Editar"><i data-lucide="edit-2" style="width:14px;height:14px;"></i></button>
-        <button class="btn-icon danger" style="color:var(--color-rose);" onclick="window.abrirModalExcluirCompra(${c.id})" title="Excluir"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
+        <button class="btn-icon danger" style="color:var(--color-rose);" onclick="window.abrirModalExcluirCompra(${c.id})" title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
       </div></td>
     </tr>`;
   });
@@ -759,25 +760,25 @@ window.ativarCartao = async function(id) {
 };
 
 window.excluirCartao = async function(id) {
-  if (!confirm('Tem certeza que deseja excluir este cartão? Essa ação deve ser usada apenas para cartões cadastrados por engano.')) return;
+  const root = getActivePageRoot();
+  const cartao = cartoes.find((item) => item.id === id);
+  if (!cartao || cartoesEmExclusao.has(id)) return;
+  if (!confirm(`Excluir definitivamente “${cartao.nome}”? Todas as compras, parcelas e faturas desse cartão serão apagadas. Esta ação não pode ser desfeita.`)) return;
+  cartoesEmExclusao.add(id);
+  const seletor = `[data-excluir-cartao="${id}"]`;
+  const botao = root?.querySelector(seletor);
+  if (botao) botao.disabled = true;
   try {
-    const res = await fetchAPI(`/cartoes/${id}`, { method: 'DELETE' });
-    
-    // Se o backend avisou que apenas desativou por causa do histórico
-    if (res.mensagem && res.mensagem.includes('desativado em vez de excluído')) {
-      if (confirm('Este cartão possui histórico (compras ou faturas). Deseja APAGAR DEFINITIVAMENTE o cartão e TODO o seu histórico? Esta ação não pode ser desfeita.')) {
-        const resForcada = await fetchAPI(`/cartoes/${id}?forcar=true`, { method: 'DELETE' });
-        showToast(resForcada.mensagem || 'Cartão e histórico apagados!');
-      } else {
-        showToast('O cartão foi mantido e apenas desativado para preservar os dados.');
-      }
-    } else {
-      showToast(res.mensagem || 'Operação realizada com sucesso!');
-    }
-    
-    initCartoes();
+    await fetchAPI(`/cartoes/${id}?forcar=true`, { method: 'DELETE' });
+    if (!isActivePageRoot(root)) return;
+    showToast('Cartão excluído definitivamente.');
+    await initCartoes();
   } catch (err) {
-    showToast('Erro ao excluir: ' + err.message, 'error');
+    if (isActivePageRoot(root)) showToast('Erro ao excluir: ' + err.message, 'error');
+  } finally {
+    cartoesEmExclusao.delete(id);
+    const controle = root?.querySelector(seletor);
+    if (controle && isActivePageRoot(root)) controle.disabled = false;
   }
 };
 
@@ -965,8 +966,8 @@ window.abrirModalExcluirCompra = async function(id) {
     const confText = temPagas ? 'EXCLUIR MESMO ASSIM' : 'EXCLUIR';
     document.getElementById('modal-del-confirmacao-esperada').value = confText;
     infoEl.innerHTML = `<p style="margin-bottom:12px;"><strong>${escapeHtml(compra.descricao)}</strong> — ${escapeHtml(compra.cartao_nome)}</p>
-      <p style="margin-bottom:12px;font-size:0.9rem;color:var(--text-secondary);">Isso vai remover a compra, todas as ${compra.parcelas.length} parcelas vinculadas e recalcular as faturas afetadas.</p>
-      ${temPagas ? '<p style="color:var(--color-rose);font-weight:600;margin-bottom:12px;">⚠️ Esta compra possui parcelas já PAGAS. A exclusão é irreversível.</p>' : ''}
+      <p style="margin-bottom:12px;font-size:0.9rem;color:var(--text-secondary);">A compra e todas as ${compra.parcelas.length} parcelas serão apagadas. As faturas afetadas serão recalculadas. Esta ação não pode ser desfeita.</p>
+      ${temPagas ? '<p style="color:var(--color-rose);font-weight:600;margin-bottom:12px;">Esta compra tem parcelas pagas.</p>' : ''}
       <p style="font-size:0.85rem;">Digite <strong>${confText}</strong> para confirmar:</p>`;
     document.getElementById('modal-del-input').value = '';
     modal.style.display = 'flex';
@@ -1232,7 +1233,7 @@ export function renderCartoesPage() {
   h += `
     <div id="modal-excluir-compra" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.8);align-items:center;justify-content:center;">
       <div class="form-card" style="width:100%;max-width:500px;padding:32px;background:var(--bg-main);">
-        <h3 style="font-weight:600;color:var(--color-rose);margin-bottom:16px;">Excluir Compra Parcelada</h3>
+        <h3 style="font-weight:600;color:var(--color-rose);margin-bottom:16px;">Excluir compra definitivamente</h3>
         <input type="hidden" id="modal-del-compra-id">
         <input type="hidden" id="modal-del-confirmacao-esperada">
         <div id="modal-del-info" style="margin-bottom:16px;"></div>

@@ -856,7 +856,8 @@ table { font-variant-numeric: tabular-nums; }
   .page-content :is(table.table, table.backup-table) tbody td[data-mobile-span="true"] { grid-template-columns: minmax(0, 1fr); text-align: left !important; }
   .page-content :is(table.table, table.backup-table) tbody td[data-mobile-span="true"]::before { display: none; }
   .page-content :is(table.table, table.backup-table) tbody td > * { min-width: 0; max-width: 100%; }
-  .page-content :is(table.table, table.backup-table) .btn-icon { min-width: 44px; min-height: 44px; }
+  .page-content :is(table.table, table.backup-table) .btn-icon,
+  .page-content [data-excluir-cartao] { min-width: 44px; min-height: 44px; }
   .page-content :is(table.table, table.backup-table) tbody td[data-mobile-actions="true"] {
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;

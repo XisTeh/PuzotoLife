@@ -10,8 +10,10 @@ const API_BASE = '/api/financas';
 // Estado
 let contas = [];
 let resumo = null;
-let categorias = [];
 let chartCategorias = null;
+let pedidoPainel = 0;
+const exclusoesEmAndamento = new Set();
+const paineisInicializados = new WeakSet();
 
 // Filtros Atuais
 let mesAtual = dataAtualISO().substring(0, 7); // YYYY-MM
@@ -69,32 +71,25 @@ export async function initContasPagar() {
   const monthFilter = getPageElement(root, 'cp-filtro-mes');
   if (!monthFilter) return;
   monthFilter.value = mesAtual;
-  await loadPainelInicial(root);
+  getPageElement(root, 'cp-filtro-status').value = filtroStatus;
+  getPageElement(root, 'tbody-contas-pagar').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-excluir-conta]');
+    if (button) excluirCP(root, button);
+  });
+  await loadDados(root);
 }
 
 function aplicarCategorias(root, todasCategorias) {
-  categorias = todasCategorias.filter(c => c.tipo === 'gasto' || c.tipo === 'ambos');
+  const categorias = todasCategorias.filter(c => c.tipo === 'gasto' || c.tipo === 'ambos');
   const opcoes = categorias.map(c => `<option value="${c.id}">${escapeHtml(c.nome)}</option>`).join('');
   const selFiltro = getPageElement(root, 'cp-filtro-categoria');
-  if (selFiltro) selFiltro.innerHTML = `<option value="todas">Todas as Categorias</option>${opcoes}`;
+  if (selFiltro) {
+    selFiltro.innerHTML = `<option value="todas">Todas as Categorias</option>${opcoes}`;
+    selFiltro.value = filtroCategoria;
+    if (!selFiltro.value) selFiltro.value = 'todas';
+  }
   const selForm = getPageElement(root, 'form-cp-categoria');
   if (selForm) selForm.innerHTML = opcoes;
-}
-
-async function loadPainelInicial(root) {
-  try {
-    const painel = await fetchAPI(`/contas-pagar-painel?mes=${mesAtual}&categoria=${filtroCategoria}&status=${filtroStatus}`);
-    if (!isActiveRoot(root)) return;
-    aplicarCategorias(root, painel.categorias);
-    contas = painel.contas;
-    resumo = painel.resumo;
-    renderMetrics(root);
-    renderChart(root);
-    renderProximosVencimentos(root);
-    renderTabela(root);
-  } catch (err) {
-    if (isActiveRoot(root)) showToast('Erro ao carregar contas: ' + err.message, 'error');
-  }
 }
 
 window.filtrarContasPagar = async function() {
@@ -106,10 +101,15 @@ window.filtrarContasPagar = async function() {
   await loadDados(root);
 };
 
-async function loadDados(root = getPageRoot()) {
+async function loadDados(root) {
+  const pedido = ++pedidoPainel;
   try {
     const painel = await fetchAPI(`/contas-pagar-painel?mes=${mesAtual}&categoria=${filtroCategoria}&status=${filtroStatus}`);
-    if (!isActiveRoot(root)) return;
+    if (!isActiveRoot(root) || pedido !== pedidoPainel) return;
+    if (!paineisInicializados.has(root)) {
+      aplicarCategorias(root, painel.categorias);
+      paineisInicializados.add(root);
+    }
     contas = painel.contas;
     resumo = painel.resumo;
 
@@ -118,7 +118,7 @@ async function loadDados(root = getPageRoot()) {
     renderProximosVencimentos(root);
     renderTabela(root);
   } catch (err) {
-    if (isActiveRoot(root)) showToast('Erro ao carregar contas: ' + err.message, 'error');
+    if (isActiveRoot(root) && pedido === pedidoPainel) showToast('Erro ao carregar contas: ' + err.message, 'error');
   }
 }
 
@@ -277,7 +277,8 @@ function renderTabela(root) {
           <div style="display: flex; gap: 8px;">
             ${(c.status === 'pendente' || c.status === 'atrasado') ? `<button class="btn-icon" style="color: var(--color-blue);" onclick="window.editarValorCP(${c.id}, ${c.valor})" title="Editar Valor"><i data-lucide="pencil" style="width:14px;height:14px;"></i></button>` : ''}
             ${(c.status === 'pendente' || c.status === 'atrasado') ? `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.marcarCP_Pago(${c.id})" title="Marcar como Paga"><i data-lucide="check"></i></button>` : ''}
-            ${(c.status !== 'cancelado') ? `<button class="btn-icon" style="color: var(--color-red);" onclick="window.cancelarCP(${c.id})" title="Cancelar Conta"><i data-lucide="x"></i></button>` : ''}
+            ${(c.status !== 'cancelado') ? `<button class="btn-icon" style="color: var(--color-orange);" onclick="window.cancelarCP(${c.id})" title="Cancelar esta parcela" aria-label="Cancelar esta parcela"><i data-lucide="x"></i></button>` : ''}
+            <button type="button" class="btn-icon danger" style="color: var(--color-red);" data-excluir-conta="${c.id}" ${exclusoesEmAndamento.has(c.grupo_recorrencia_id || c.id) ? 'disabled' : ''} title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2"></i></button>
           </div>
         </td>
       </tr>
@@ -408,7 +409,9 @@ window.marcarCP_Pago = async function(id) {
 window.cancelarCP = async function(id) {
   const root = getPageRoot();
   if (!root) return;
-  if (!confirm('Deseja realmente CANCELAR esta conta? Ela não será excluída do histórico, mas ficará inativa.')) return;
+  const conta = contas.find((item) => item.id === id);
+  const parcelas = conta?.grupo_recorrencia_id ? ' As outras parcelas continuam cadastradas.' : '';
+  if (!confirm(`Cancelar apenas este lançamento? Ele ficará no histórico.${parcelas}`)) return;
   try {
     await fetchAPI(`/contas-pagar/${id}/cancelar`, { method: 'POST' });
     if (!isActiveRoot(root)) return;
@@ -418,6 +421,41 @@ window.cancelarCP = async function(id) {
     if (isActiveRoot(root)) showToast('Erro ao cancelar: ' + err.message, 'error');
   }
 };
+
+async function excluirCP(root, button) {
+  const id = Number(button.dataset.excluirConta);
+  const conta = contas.find((item) => item.id === id);
+  if (!isActiveRoot(root) || !conta) return;
+  const chave = conta.grupo_recorrencia_id || id;
+  if (exclusoesEmAndamento.has(chave)) return;
+
+  const efeito = conta.grupo_recorrencia_id
+    ? 'Todas as parcelas desta conta serão apagadas, incluindo as futuras, as pagas e as canceladas.'
+    : 'Este lançamento será apagado do histórico.';
+  if (!confirm(`Excluir definitivamente “${conta.nome}”?\n\n${efeito}\nEsta ação não pode ser desfeita.`)) return;
+
+  exclusoesEmAndamento.add(chave);
+  const atualizarBotoes = (pagina) => {
+    if (!pagina) return;
+    for (const item of contas) {
+      if ((item.grupo_recorrencia_id || item.id) !== chave) continue;
+      const controle = pagina.querySelector(`[data-excluir-conta="${item.id}"]`);
+      if (controle) controle.disabled = exclusoesEmAndamento.has(chave);
+    }
+  };
+  atualizarBotoes(root);
+  try {
+    await fetchAPI(`/contas-pagar/${id}`, { method: 'DELETE' });
+    const rootAtual = getPageRoot();
+    if (rootAtual === root) showToast('Conta excluída definitivamente.');
+    if (rootAtual) await loadDados(rootAtual);
+  } catch (err) {
+    if (isActiveRoot(root)) showToast('Erro ao excluir: ' + err.message, 'error');
+  } finally {
+    exclusoesEmAndamento.delete(chave);
+    atualizarBotoes(getPageRoot());
+  }
+}
 
 // ═══════════════════════════════════════
 // ESTRUTURA HTML
@@ -574,6 +612,7 @@ export function renderContasPagarPage() {
   h += '          <option value="pendente">Pendente</option>';
   h += '          <option value="atrasado">Atrasado</option>';
   h += '          <option value="pago">Pago</option>';
+  h += '          <option value="cancelado">Cancelado</option>';
   h += '        </select>';
   h += '      </div>';
   h += '      <div class="form-group" style="width: 120px;">';

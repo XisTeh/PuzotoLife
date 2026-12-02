@@ -190,5 +190,13 @@
     "body": "O check security do PR #78 encontrou 13 vulnerabilidades no lockfile, incluindo 1 crítica e 2 altas. Atualizar dependências dentro das faixas compatíveis e regenerar o lockfile, sem --force nem redução do gate. Validar com npm audit --audit-level=high, npm run quality e E2E. A correção automática deixa oito vulnerabilidades moderadas transitivas de minimatch, cuja correção proposta pelo npm exige downgrade incompatível do ExcelJS; não forçar essa mudança neste escopo.",
     "number": 79,
     "url": "https://github.com/XisTeh/PuzotoLife/issues/79"
+  },
+  {
+    "key": "permanent-deletion",
+    "type": "Correção",
+    "title": "Permitir exclusão definitiva de contas a pagar e dar clareza às exclusões",
+    "body": "Excluir uma conta avulsa ou toda a série recorrente, incluindo parcelas futuras e já registradas no histórico, somente após confirmação. Preservar o cancelamento de uma única parcela. Identificar exclusões definitivas nas demais telas e proteger cadastros padrão e vínculos em Configurações. Validar a persistência e a jornada com dados sintéticos.",
+    "number": 81,
+    "url": "https://github.com/XisTeh/PuzotoLife/issues/81"
   }
 ]
