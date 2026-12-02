@@ -20,6 +20,8 @@ O PR #66 reduziu a duração da transação e o PR #68 corrigiu o espaço no nom
 
 Login e serviços assíncronos PostgreSQL estão implementados. Em 08/09/2026, as migrações foram aplicadas no projeto real e um snapshot corrente foi importado com paridade: 23 tabelas e 5.386 registros, integridade OK e zero violações de chave estrangeira. A conexão restrita `puzoto_runtime` foi testada no pooler com TLS verificado e não consegue executar DDL; o projeto também passou a rejeitar conexões sem SSL. O bucket privado `puzoto-private` foi criado e validado. O commit revisado `14e22fe` está publicado na Vercel e as rotas públicas passaram no smoke test automatizado.
 
+A exclusão definitiva de Contas a Pagar da Issue #81 usa `grupo_recorrencia_id` e a transação de escrita com o lock do acervo para remover a série e gravar a auditoria juntas. O papel de runtime já tem as permissões necessárias. A alteração dispensa migração e backfill. Os testes usam SQLite temporário e PostgreSQL de teste com dados sintéticos. Reverter o código retira a ação da interface. Para recuperar registros já excluídos, seria necessário restaurá-los de uma cópia privada anterior à exclusão.
+
 ## Acesso diário sem servidor local
 
 O uso diário acontece no endereço publicado `https://puzoto-life.vercel.app/` ou no PWA instalado. O Windows não precisa iniciar Vite, Express ou SQLite. Em 11/09/2026, a tarefa agendada do servidor local antigo foi removida e uma varredura confirmou que não há outra inicialização automática do Puzoto Life. O ambiente local continua disponível somente para desenvolvimento manual com `npm run dev:all`, no loopback e com bases isoladas nos testes. Essa remoção não altera o runtime Vercel, a autenticação Supabase nem os dados PostgreSQL.

@@ -1,5 +1,6 @@
 import { snapshot, atomic } from '../database/connection.js';
 import { getDatabase } from '../database/connection.js';
+import { CATEGORIAS_INICIAIS } from '../database/init.js';
 import { registrarAuditoria } from './auditoria.js';
 
 // ═══════════════════════════════════════
@@ -90,6 +91,30 @@ export async function ativarCategoria(id) {
 
   (await db.prepare('UPDATE categorias SET ativa = 1, atualizado_em = datetime("now", "localtime") WHERE id = ?').run(id));
   (await registrarAuditoria('CATEGORIA_ATIVADA', `Categoria "${categoria.nome}" ativada.`, categoria, { ...categoria, ativa: 1 }));
+  });
+}
+
+export async function excluirCategoria(id) {
+  return atomic(async () => {
+    const db = getDatabase();
+    const categoria = await db.prepare('SELECT nome FROM categorias WHERE id = ?').get(id);
+    if (!categoria) return { sucesso: true };
+    if (CATEGORIAS_INICIAIS.some(({ nome }) => nome === categoria.nome)) {
+      return { sucesso: false, mensagem: 'Categorias padrão podem ser desativadas.' };
+    }
+
+    const vinculo = await db.prepare(`
+      SELECT 1 FROM gastos WHERE categoria_id = @id
+      UNION ALL SELECT 1 FROM compras_cartao WHERE categoria_id = @id
+      UNION ALL SELECT 1 FROM contas_pagar WHERE categoria_id = @id
+      UNION ALL SELECT 1 FROM receitas WHERE categoria_id = @id OR categoria_nome = @nome
+      LIMIT 1
+    `).get({ id, nome: categoria.nome });
+    if (vinculo) return { sucesso: false, mensagem: 'Esta categoria tem lançamentos vinculados. Você pode desativá-la.' };
+
+    await db.prepare('DELETE FROM categorias WHERE id = ?').run(id);
+    await registrarAuditoria('CATEGORIA_EXCLUIDA', `Categoria id=${id} excluída`);
+    return { sucesso: true };
   });
 }
 

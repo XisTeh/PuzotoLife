@@ -21,7 +21,8 @@ const income = await import('../server/services/receitas.js');
 const ranon = await import('../server/services/laudosRanon.js');
 const panels = await import('../server/services/pageData.js');
 const { salvarPlanilhaRanon } = await import('../server/services/salvarPlanilhaRanon.js');
-const { obterRecebimentosPendentes } = await import('../server/services/pagadores.js');
+const { obterRecebimentosPendentes, criarPagador, excluirPagador } = await import('../server/services/pagadores.js');
+const { criarEmpresa, excluirEmpresa } = await import('../server/services/empresas.js');
 const { exportarJSON } = await import('../server/services/backup.js');
 const { dataHojeLocal } = await import('../server/utils/dataLocal.js');
 const today = dataHojeLocal();
@@ -136,6 +137,52 @@ for (const engine of ['sqlite', 'postgres']) {
     const accountsPanel = await panels.obterPainelContasPagar(filters);
     assert.deepEqual(accountsPanel.contas, await accounts.listarContasPagar(filters));
     assert.deepEqual(accountsPanel.resumo, await accounts.calcularResumoContasPagar(month));
+
+    const customCategory = await finances.criarCategoria({ nome: 'Categoria sintética', tipo: 'ambos', cor: '#000000', icone: 'tag' });
+    const bill = { nome: 'Conta sintética', categoria_id: customCategory, valor: 30, vencimento: '2031-02-15' };
+    await accounts.criarContaPagar({ ...bill, recorrente: true, frequencia: 'mensal', quantidade: 3 });
+    const parcelas = await accounts.listarContasPagar({ categoria: customCategory });
+    assert.equal(parcelas.length, 3);
+    await accounts.criarContaPagar({ ...bill, recorrente: true, frequencia: 'mensal', quantidade: 3 });
+    await accounts.criarContaPagar(bill);
+
+    await accounts.marcarContaComoPaga(parcelas[0].id);
+    await accounts.cancelarContaPagar(parcelas[1].id);
+    const antes = await accounts.listarContasPagar({ categoria: customCategory });
+    assert.equal(antes.length, 7);
+    assert.equal(antes.find(({ id }) => id === parcelas[1].id).status, 'cancelado');
+    assert.equal((await finances.excluirCategoria(customCategory)).sucesso, false);
+    assert.equal(antes.filter((row) => row.grupo_recorrencia_id === parcelas[1].grupo_recorrencia_id).length, 3);
+
+    const exclusoes = await Promise.all(parcelas.slice(0, 2).map(({ id }) => accounts.excluirContaPagar(id)));
+    assert.deepEqual(exclusoes.map(({ quantidadeExcluida }) => quantidadeExcluida).sort(), [0, 3]);
+    const restantes = await accounts.listarContasPagar({ categoria: customCategory });
+    const idsRestantes = antes.filter((row) => row.grupo_recorrencia_id !== parcelas[0].grupo_recorrencia_id).map(({ id }) => id);
+    assert.deepEqual(new Set(restantes.map(({ id }) => id)), new Set(idsRestantes));
+    assert.equal((await accounts.calcularResumoContasPagar('2031-02')).totalPago, 0);
+    assert.equal((await accounts.calcularResumoContasPagar('2031-04')).quantidadeContas, 1);
+    assert.equal((await accounts.excluirContaPagar(restantes.find(row => !row.grupo_recorrencia_id).id)).quantidadeExcluida, 1);
+    assert.equal((await accounts.excluirContaPagar(restantes.find(row => row.grupo_recorrencia_id).id)).quantidadeExcluida, 3);
+    assert.equal((await db.prepare("SELECT COUNT(*) as qtd FROM auditoria WHERE tipo = 'CONTA_PAGAR_EXCLUIR'").get()).qtd, 3);
+
+    const receita = await income.criarReceita({ data: today, descricao: 'Receita sintética', valor: 15, origem: 'Teste', categoria_nome: 'Categoria sintética' });
+    assert.equal((await finances.excluirCategoria(customCategory)).sucesso, false);
+    await income.removerReceita(receita.id);
+    assert.equal((await finances.excluirCategoria(customCategory)).sucesso, true);
+    assert.equal(await db.prepare('SELECT id FROM categorias WHERE id = ?').get(customCategory), undefined);
+    assert.equal((await finances.excluirCategoria(category.id)).sucesso, false);
+
+    const { id: pagadorId } = await criarPagador({ nome: 'Pagador sintético' });
+    const empresaId = await criarEmpresa({ nome: 'Empresa sintética', pagador_id: pagadorId });
+    const vinculo = await lote.adicionarItemLoteTrabalho({ ...draft, empresa_id: empresaId, empresa_nome: 'Empresa sintética' });
+    assert.equal((await excluirEmpresa(empresaId)).sucesso, false);
+    assert.equal((await excluirPagador(pagadorId)).sucesso, false);
+    await lote.removerItemLoteTrabalho(vinculo.id);
+    assert.equal((await excluirEmpresa(empresaId)).sucesso, true);
+    assert.equal((await excluirPagador(pagadorId)).sucesso, true);
+    assert.equal(await db.prepare('SELECT id FROM empresas WHERE id = ?').get(empresaId), undefined);
+    assert.equal(await db.prepare('SELECT id FROM pagadores WHERE id = ?').get(pagadorId), undefined);
+
     const incomePanel = await panels.obterPainelReceitas({ ...filters, origem: 'todas' });
     assert.deepEqual(incomePanel.receitas, await income.listarReceitas(filters));
     assert.deepEqual(incomePanel.resumo, await income.calcularResumoReceitas(month));

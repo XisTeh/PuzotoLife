@@ -200,6 +200,21 @@ export async function cancelarContaPagar(id) {
   });
 }
 
+export async function excluirContaPagar(id) {
+  return atomic(async () => {
+    const db = getDatabase();
+    const conta = await db.prepare('SELECT grupo_recorrencia_id FROM contas_pagar WHERE id = ?').get(id);
+    if (!conta) return { sucesso: true, quantidadeExcluida: 0 };
+
+    const resultado = conta.grupo_recorrencia_id
+      ? await db.prepare('DELETE FROM contas_pagar WHERE grupo_recorrencia_id = ?').run(conta.grupo_recorrencia_id)
+      : await db.prepare('DELETE FROM contas_pagar WHERE id = ?').run(id);
+
+    await registrarAuditoria('CONTA_PAGAR_EXCLUIR', `Conta id=${id}: ${resultado.changes} registro(s) excluído(s)`);
+    return { sucesso: true, quantidadeExcluida: resultado.changes };
+  });
+}
+
 export async function calcularResumoContasPagar(mes) {
   return atomic(async () => {
   var db = getDatabase();

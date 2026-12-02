@@ -5,7 +5,9 @@ import { snapshot, atomic } from '../database/connection.js';
  */
 
 import { getDatabase } from '../database/connection.js';
+import { PAGADORES_INICIAIS } from '../database/init.js';
 import { dataHojeLocal } from '../utils/dataLocal.js';
+import { registrarAuditoria } from './auditoria.js';
 
 function converterMesParaReferencia(mesYYYYMM) {
   if (!mesYYYYMM) return '';
@@ -100,6 +102,24 @@ export async function desativarPagador(id) {
   const db = getDatabase();
   (await db.prepare(`UPDATE pagadores SET ativo = 0, atualizado_em = datetime('now', 'localtime') WHERE id = ?`).run(id));
   return (await obterPagadorPorId(id));
+  });
+}
+
+export async function excluirPagador(id) {
+  return atomic(async () => {
+    const db = getDatabase();
+    const pagador = await db.prepare('SELECT nome FROM pagadores WHERE id = ?').get(id);
+    if (!pagador) return { sucesso: true };
+    if (PAGADORES_INICIAIS.some(({ nome }) => nome === pagador.nome)) {
+      return { sucesso: false, mensagem: 'Pagadores padrão podem ser desativados.' };
+    }
+
+    const vinculo = await db.prepare('SELECT 1 FROM empresas WHERE pagador_id = ? LIMIT 1').get(id);
+    if (vinculo) return { sucesso: false, mensagem: 'Este pagador tem empresas vinculadas. Você pode desativá-lo.' };
+
+    await db.prepare('DELETE FROM pagadores WHERE id = ?').run(id);
+    await registrarAuditoria('PAGADOR_EXCLUIDO', `Pagador id=${id} excluído`);
+    return { sucesso: true };
   });
 }
 

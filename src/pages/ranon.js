@@ -219,7 +219,7 @@ window.editarLaudoRanon = async function(id) {
 }
 
 window.excluirLaudoRanon = async function(id) {
-  if (!confirm('Tem certeza que deseja excluir este laudo pendente?')) return;
+  if (!confirm('Excluir definitivamente este laudo do lote pendente? Esta ação não pode ser desfeita.')) return;
   
   const root = document.getElementById('form-lancamento');
   try {
@@ -483,7 +483,7 @@ function renderTabela() {
             <button type="button" class="btn-icon" onclick="editarLaudoRanon(${item.id})" title="Editar">
               <i data-lucide="edit-2" style="width: 16px; height: 16px;"></i>
             </button>
-            <button type="button" class="btn-icon danger" onclick="excluirLaudoRanon(${item.id})" title="Excluir">
+            <button type="button" class="btn-icon danger" onclick="excluirLaudoRanon(${item.id})" title="Excluir definitivamente" aria-label="Excluir definitivamente">
               <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
             </button>
           </div>

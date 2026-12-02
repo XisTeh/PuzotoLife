@@ -199,7 +199,7 @@ function renderTabela() {
     html += '<td style="font-weight: 600; color: ' + valorColor + ';">' + formatarMoedaBR(g.valor) + '</td>';
     html += '<td>' + getStatusBadge(g.status) + '</td>';
     html += '<td style="text-align: right;">' + btnEditar;
-    html += '<button class="btn-icon" title="Excluir" onclick="window.excluirGasto(' + g.id + ')"><i data-lucide="trash-2" style="color: var(--color-danger);"></i></button>';
+    html += '<button class="btn-icon danger" title="Excluir definitivamente" aria-label="Excluir definitivamente" onclick="window.excluirGasto(' + g.id + ')"><i data-lucide="trash-2" style="color: var(--color-danger);"></i></button>';
     html += '</td></tr>';
   }
   container.innerHTML = html;
@@ -351,7 +351,7 @@ window.salvarGasto = async function() {
 };
 
 window.excluirGasto = async function(id) {
-  if (!confirm('Tem certeza que deseja excluir este gasto? Acao irreversivel.')) return;
+  if (!confirm('Excluir definitivamente este gasto? Esta ação não pode ser desfeita.')) return;
 
   try {
     var res = await apiFetch(API_BASE + '/gastos/' + id, { method: 'DELETE' });

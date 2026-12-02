@@ -12,6 +12,51 @@ const safeColor = (value, fallback = 'var(--text-muted)') => /^#[0-9a-f]{6}$/i.t
 let configAtual = {};
 let empresas = [];
 let categorias = [];
+const exclusoesEmAndamento = new Set();
+
+function botaoExcluirCadastro(tipo, id) {
+  return `<button type="button" class="btn-icon danger" style="color: var(--color-red);" data-excluir-cadastro="${tipo}" data-cadastro-id="${id}" ${exclusoesEmAndamento.has(`${tipo}/${id}`) ? 'disabled' : ''} title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2"></i></button>`;
+}
+
+async function excluirCadastro(event) {
+  const button = event.target.closest('button[data-excluir-cadastro]');
+  if (!button) return;
+  const root = getActivePageRoot();
+  const { excluirCadastro: tipo, cadastroId: id } = button.dataset;
+  const chave = `${tipo}/${id}`;
+  if (exclusoesEmAndamento.has(chave)) return;
+
+  const cadastro = {
+    categoria: { lista: () => categorias, endpoint: `/financas/categorias/${id}/definitivamente`, render: renderCategorias },
+    empresa: { lista: () => empresas, endpoint: `/empresas/${id}`, render: renderEmpresas },
+    pagador: { lista: () => window._pagadoresList, endpoint: `/pagadores/${id}`, render: renderPagadores },
+  }[tipo];
+  const item = cadastro?.lista()?.find((registro) => registro.id === Number(id));
+  if (!item || !isActivePageRoot(root)) return;
+  if (!confirm(`Excluir definitivamente “${item.nome}”? Esta ação não pode ser desfeita.`)) return;
+
+  exclusoesEmAndamento.add(chave);
+  button.disabled = true;
+  try {
+    const resultado = await fetchAPI(cadastro.endpoint, { method: 'DELETE' });
+    if (!isActivePageRoot(root)) return;
+    if (!resultado.sucesso) {
+      showToast(resultado.mensagem, 'error');
+      return;
+    }
+    const lista = cadastro.lista();
+    const indice = lista.findIndex((registro) => registro.id === Number(id));
+    if (indice >= 0) lista.splice(indice, 1);
+    cadastro.render();
+    showToast('Cadastro excluído definitivamente.');
+  } catch (err) {
+    if (isActivePageRoot(root)) showToast('Erro ao excluir: ' + err.message, 'error');
+  } finally {
+    exclusoesEmAndamento.delete(chave);
+    const controle = root?.querySelector(`[data-excluir-cadastro="${tipo}"][data-cadastro-id="${id}"]`);
+    if (controle && isActivePageRoot(root)) controle.disabled = false;
+  }
+}
 
 // Toasts
 function showToast(message, type = 'success') {
@@ -69,6 +114,9 @@ async function fetchAPI(endpoint, options = {}) {
 export async function initConfiguracoes() {
   const root = getActivePageRoot();
   if (!isActivePageRoot(root)) return;
+  for (const tipo of ['categorias', 'empresas', 'pagadores']) {
+    root.querySelector(`#tbody-cfg-${tipo}`)?.addEventListener('click', excluirCadastro);
+  }
   try {
     const [cfg, emp, cat, pag] = await Promise.all([
       fetchAPI('/configuracoes'),
@@ -303,6 +351,7 @@ function renderCategorias() {
             ${c.ativa === 1 
               ? `<button class="btn-icon" style="color: var(--color-red);" onclick="window.desativarCategoria(${c.id})" title="Desativar"><i data-lucide="x-circle"></i></button>`
               : `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.ativarCategoria(${c.id})" title="Ativar"><i data-lucide="check-circle"></i></button>`}
+            ${botaoExcluirCadastro('categoria', c.id)}
           </div>
         </td>
       </tr>
@@ -420,6 +469,7 @@ function renderEmpresas() {
             ${e.ativa === 1 
               ? `<button class="btn-icon" style="color: var(--color-red);" onclick="window.desativarEmpresa(${e.id})" title="Desativar"><i data-lucide="x-circle"></i></button>`
               : `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.ativarEmpresa(${e.id})" title="Ativar"><i data-lucide="check-circle"></i></button>`}
+            ${botaoExcluirCadastro('empresa', e.id)}
           </div>
         </td>
       </tr>
@@ -568,6 +618,7 @@ function renderPagadores() {
             ${p.ativo === 1 
               ? `<button class="btn-icon" style="color: var(--color-red);" onclick="window.desativarPagador(${p.id})" title="Desativar"><i data-lucide="x-circle"></i></button>`
               : `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.ativarPagador(${p.id})" title="Ativar"><i data-lucide="check-circle"></i></button>`}
+            ${botaoExcluirCadastro('pagador', p.id)}
           </div>
         </td>
       </tr>

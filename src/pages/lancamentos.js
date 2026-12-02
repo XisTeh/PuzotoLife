@@ -281,7 +281,7 @@ window.editarLote = async function(id) {
 }
 
 window.excluirLote = async function(id) {
-  if (!confirm('Tem certeza que deseja excluir este lancamento temporario?')) return;
+  if (!confirm('Excluir definitivamente este lançamento do lote? Esta ação não pode ser desfeita.')) return;
   
   const root = document.getElementById('form-lancamento');
   try {
@@ -495,7 +495,7 @@ function renderTabela() {
             <button type="button" class="btn-icon" onclick="if(window.editarLote) window.editarLote(${item.id});" title="Editar">
               <i data-lucide="edit-2" style="width: 16px; height: 16px;"></i>
             </button>
-            <button type="button" class="btn-icon danger" onclick="if(window.excluirLote) window.excluirLote(${item.id});" title="Excluir">
+            <button type="button" class="btn-icon danger" onclick="if(window.excluirLote) window.excluirLote(${item.id});" title="Excluir definitivamente" aria-label="Excluir definitivamente">
               <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i>
             </button>
           </div>

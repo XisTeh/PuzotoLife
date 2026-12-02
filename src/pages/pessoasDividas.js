@@ -274,9 +274,9 @@ function renderTabela() {
           <div style="display: flex; gap: 8px;">
             ${r.status === 'pendente' ? `<button class="btn-icon" style="color: var(--color-teal);" onclick="window.resolverPD(${legacyStringArgument(r.id)})" title="${r.tipo === 'eu_devo' ? 'Marcar como Pago' : 'Marcar como Recebido'}"><i data-lucide="check"></i></button>` : ''}
             ${r.tipo === 'me_deve' ? `<button class="btn-icon" style="color: var(--color-blue);" onclick="window.editarDataEmprestimoPD(${legacyStringArgument(r.id)}, ${legacyStringArgument(r.data_emprestimo || '')})" title="Informar data do empréstimo" aria-label="Informar data do empréstimo"><i data-lucide="calendar"></i></button>` : ''}
-            ${r.status !== 'cancelado' ? `<button class="btn-icon" style="color: var(--color-orange);" onclick="window.cancelarPD(${legacyStringArgument(r.id)}, ${legacyStringArgument(r.grupo_parcelas_id || '')})" title="Cancelar Pendência"><i data-lucide="x"></i></button>` : ''}
+            ${r.status !== 'cancelado' && !String(r.id).startsWith('dp_') ? `<button class="btn-icon" style="color: var(--color-orange);" onclick="window.cancelarPD(${legacyStringArgument(r.id)}, ${legacyStringArgument(r.grupo_parcelas_id || '')})" title="Cancelar Pendência"><i data-lucide="x"></i></button>` : ''}
             <button class="btn-icon" style="color: var(--color-blue);" onclick="window.editarValorPD(${legacyStringArgument(r.id)}, ${r.valor})" title="Editar Valor"><i data-lucide="edit-2"></i></button>
-            <button class="btn-icon" style="color: var(--color-red);" onclick="window.excluirPD(${legacyStringArgument(r.id)}, ${legacyStringArgument(r.grupo_parcelas_id || '')})" title="Excluir"><i data-lucide="trash-2"></i></button>
+            <button class="btn-icon danger" style="color: var(--color-red);" onclick="window.excluirPD(${legacyStringArgument(r.id)}, ${legacyStringArgument(r.grupo_parcelas_id || '')})" title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2"></i></button>
           </div>
         </td>
       </tr>
@@ -317,7 +317,7 @@ function renderDividasParceladas() {
           <button style="flex:1;padding:6px 10px;background:var(--color-teal);color:white;font-weight:500;font-size:0.8rem;border-radius:var(--radius-sm);border:none;cursor:pointer;" onclick="window.abrirModalPagarParcelaDivida(${g.id})">Pagar Próxima</button>
           <button class="btn-icon" style="color:var(--color-blue);" onclick="window.editarValorPD('dp_${g.id}', ${g.valor_parcela})" title="Editar Valor da Parcela"><i data-lucide="edit-2" style="width:14px;height:14px;"></i></button>
           <button class="btn-icon" onclick="window.verParcelasDivida(${g.id})" title="Ver Parcelas"><i data-lucide="list" style="width:14px;height:14px;"></i></button>
-          <button class="btn-icon" style="color:var(--color-rose);" onclick="window.excluirDividaParcelada(${g.id})" title="Excluir"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
+          <button class="btn-icon danger" style="color:var(--color-rose);" onclick="window.excluirDividaParcelada(${g.id})" title="Excluir definitivamente" aria-label="Excluir definitivamente"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
         </div>
       </div>`;
   });
@@ -462,7 +462,7 @@ window.verParcelasDivida = async function(id) {
 };
 
 window.excluirDividaParcelada = async function(id) {
-  if (!confirm('Deseja realmente EXCLUIR esta dívida parcelada? Isso não pode ser desfeito.')) return;
+  if (!confirm('Excluir definitivamente esta dívida e todas as suas parcelas? Esta ação não pode ser desfeita.')) return;
   try {
     await fetchAPI(`/dividas-parceladas/${id}`, { method: 'DELETE' });
     showToast('Dívida parcelada excluída!');
@@ -565,21 +565,7 @@ window.resolverPD = async function(id) {
 };
 
 window.cancelarPD = async function(id, grupoId) {
-  const isParcela = String(id).startsWith('dp_');
-
-  if (isParcela) {
-    // Para parcelas virtuais de dívidas parceladas, o cancelamento exclui o grupo inteiro
-    if (!confirm('Esta é uma parcela de uma dívida parcelada. Isso cancelará o grupo inteiro. Deseja continuar?')) return;
-    try {
-      await fetchAPI(`/pessoas-dividas/${id}/cancelar`, { method: 'POST', body: JSON.stringify({ todasParcelas: true }) });
-      showToast('Dívida parcelada cancelada!');
-      loadDados();
-    } catch (err) {
-      showToast('Erro ao cancelar: ' + err.message, 'error');
-    }
-    return;
-  }
-
+  if (String(id).startsWith('dp_')) return;
   let todasParcelas = false;
   if (grupoId && grupoId !== 'null' && !grupoId.startsWith('dp_')) {
     todasParcelas = confirm('Esta dívida faz parte de um parcelamento. Deseja CANCELAR TODAS as parcelas vinculadas? (OK = Todas, Cancelar = Apenas esta)');
@@ -599,31 +585,13 @@ window.cancelarPD = async function(id, grupoId) {
 };
 
 window.excluirPD = async function(id, grupoId) {
-  const isParcela = String(id).startsWith('dp_');
-
-  if (isParcela) {
-    if (!confirm('Esta é uma parcela de uma dívida parcelada. Isso excluirá o grupo inteiro permanentemente. Deseja continuar?')) return;
-    try {
-      await fetchAPI(`/pessoas-dividas/${id}?todasParcelas=true`, { method: 'DELETE' });
-      showToast('Dívida parcelada excluída!');
-      loadDados();
-    } catch (err) {
-      showToast('Erro ao excluir: ' + err.message, 'error');
-    }
-    return;
-  }
-
-  let todasParcelas = false;
-  if (grupoId && grupoId !== 'null' && !grupoId.startsWith('dp_')) {
-    todasParcelas = confirm('Esta dívida faz parte de um parcelamento. Deseja EXCLUIR TODAS as parcelas do banco de dados? (OK = Todas, Cancelar = Apenas esta)');
-    if (!todasParcelas && !confirm('Tem certeza que deseja excluir apenas esta parcela?')) return;
-  } else {
-    if (!confirm('ATENÇÃO: Deseja realmente EXCLUIR fisicamente esta pendência do banco de dados? A ação recomendada é Cancelar.')) return;
-  }
+  const todasParcelas = String(id).startsWith('dp_') || Boolean(grupoId && grupoId !== 'null');
+  const registro = todasParcelas ? 'esta dívida e todas as suas parcelas' : 'esta pendência';
+  if (!confirm(`Excluir definitivamente ${registro}? Esta ação não pode ser desfeita.`)) return;
   
   try {
     await fetchAPI(`/pessoas-dividas/${id}?todasParcelas=${todasParcelas}`, { method: 'DELETE' });
-    showToast('Pendência excluída!');
+    showToast('Registro excluído definitivamente.');
     loadDados();
   } catch (err) {
     showToast('Erro ao excluir: ' + err.message, 'error');

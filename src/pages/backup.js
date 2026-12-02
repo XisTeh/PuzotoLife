@@ -306,7 +306,7 @@ function renderBackupList() {
                   <button class="backup-btn backup-btn--restore" title="Restaurar" onclick="window.abrirModalRestaurar(${legacyStringArgument(b.nomeArquivo)}, ${legacyStringArgument(formatarData(b.criadoEm))}, ${legacyStringArgument(b.tamanhoFormatado)})">
                     <i data-lucide="rotate-ccw"></i>
                   </button>
-                  <button class="backup-btn backup-btn--delete" title="Excluir" onclick="window.excluirBackup(${legacyStringArgument(b.nomeArquivo)}, ${i})">
+                  <button class="backup-btn backup-btn--delete" title="Excluir definitivamente" aria-label="Excluir definitivamente" onclick="window.excluirBackup(${legacyStringArgument(b.nomeArquivo)}, ${i})">
                     <i data-lucide="trash-2"></i>
                   </button>
                 </div>
@@ -409,12 +409,8 @@ window.exportarCSVFinancas = function () {
 // ═══════════════════════════════════════
 
 window.excluirBackup = async function (filename, index) {
-  // Confirmação extra se for o backup mais recente (index === 0)
-  if (index === 0) {
-    if (!confirm(`⚠️ Este é o backup mais recente.\nTem certeza que deseja excluí-lo?\n\nArquivo: ${filename}`)) return;
-  } else {
-    if (!confirm(`Deseja excluir o backup "${filename}"?\nEssa ação não pode ser desfeita.`)) return;
-  }
+  const aviso = index === 0 ? '\nEste é o backup mais recente.' : '';
+  if (!confirm(`Excluir definitivamente o backup “${filename}”?${aviso}\nEsta ação não pode ser desfeita.`)) return;
 
   try {
     await fetchAPI(`/backup/${encodeURIComponent(filename)}`, { method: 'DELETE' });
